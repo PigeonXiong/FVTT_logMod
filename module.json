@@ -1,0 +1,40 @@
+{
+  "id": "fvtt-logmod",
+  "title": "TRPG Action Logger",
+  "description": "Records raw, system-agnostic data around player actions for research datasets: actor/token states before and after, every change in between, and the chat log including dice. Recording happens in each user's own browser; files are downloaded by the browser and nothing is written on the server.",
+  "version": "0.1.0",
+  "authors": [
+    {
+      "name": "PigeonXiong"
+    }
+  ],
+  "compatibility": {
+    "minimum": "11",
+    "verified": "12.343",
+    "maximum": "12"
+  },
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/logmod.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    },
+    {
+      "lang": "cn",
+      "name": "中文",
+      "path": "lang/cn.json"
+    }
+  ],
+  "url": "https://github.com/PigeonXiong/FVTT_logMod",
+  "manifest": "https://github.com/PigeonXiong/FVTT_logMod/releases/latest/download/module.json",
+  "download": "https://github.com/PigeonXiong/FVTT_logMod/releases/download/v0.1.0/module.zip",
+  "readme": "https://github.com/PigeonXiong/FVTT_logMod/blob/main/README.md",
+  "bugs": "https://github.com/PigeonXiong/FVTT_logMod/issues",
+  "license": "https://github.com/PigeonXiong/FVTT_logMod/blob/main/LICENSE"
+}

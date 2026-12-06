@@ -1,0 +1,82 @@
+{
+  "FVTTLOGMOD": {
+    "Title": "Action Logger",
+    "Settings": {
+      "enabled": {
+        "Name": "Enable the action logger",
+        "Hint": "Applies to you only. When off, the left-side buttons and chat context menu entries are hidden and your running recording stops."
+      },
+      "contextCount": {
+        "Name": "Messages before the start (N)",
+        "Hint": "Each export includes the N chat messages before the start message as context."
+      },
+      "recordDerived": {
+        "Name": "Record derived values",
+        "Hint": "Also store each actor's getRollData() result and status ids (totals computed by the system at runtime, such as AC or modifiers). Uses more memory."
+      },
+      "askNote": {
+        "Name": "Ask for a note when exporting",
+        "Hint": "Before each export, show an optional form for the spoken action request and the GM's ruling."
+      },
+      "compress": {
+        "Name": "Compress downloads (.json.gz)",
+        "Hint": "Uses the browser's built-in gzip; files are usually about a tenth of the size."
+      },
+      "memoryWarnMB": {
+        "Name": "Memory warning threshold (MB)",
+        "Hint": "Warn once when the recording buffer grows beyond this size."
+      },
+      "snapshotAllPacks": {
+        "Name": "World snapshot includes all compendium contents",
+        "Hint": "By default only world compendiums are exported in full; system and module compendiums are exported as indexes. Turning this on can make the file very large."
+      }
+    },
+    "Controls": {
+      "Group": "Action Logger",
+      "World": "Save world state (download all world data)",
+      "Start": "Start recording (current scene)",
+      "Stop": "Stop recording",
+      "Clear": "Clear recording buffer"
+    },
+    "Status": {
+      "Idle": "Not recording",
+      "Recording": "Recording scene \"{scene}\": {events} events, {messages} messages, ~{mb} MB",
+      "Frozen": "Stopped (buffer kept, still exportable): scene \"{scene}\", {events} events, {messages} messages, ~{mb} MB"
+    },
+    "Notify": {
+      "NoScene": "Open a scene before starting a recording.",
+      "Started": "Recording scene \"{scene}\". Right-click chat messages to choose a start and an end.",
+      "Stopped": "Recording stopped. The buffer is frozen and can still be exported; it is cleared when you start again or reload.",
+      "StoppedScene": "You left scene \"{scene}\", so the recording stopped. The buffer is frozen and can still be exported.",
+      "StoppedOther": "Recording stopped. The buffer is frozen and can still be exported.",
+      "Cleared": "Recording buffer cleared.",
+      "Memory": "The recording buffer is about {mb} MB. Consider stopping and starting a new recording.",
+      "StartSet": "Start set. Right-click the end message and choose \"Set as end and export\".",
+      "Downloaded": "Exported {file} ({size})",
+      "Failed": "Export failed: {error}",
+      "WorldWorking": "Packing world data..."
+    },
+    "Chat": {
+      "Started": "You ({user}) started recording action data in scene \"{scene}\". Only you can see this message.",
+      "Stopped": "You ({user}) stopped recording scene \"{scene}\". Only you can see this message."
+    },
+    "Menu": {
+      "SetStart": "Action Logger: set as start",
+      "SetEnd": "Action Logger: set as end and export",
+      "ClearStart": "Action Logger: clear start"
+    },
+    "Dialog": {
+      "ClearTitle": "Clear recording buffer",
+      "ClearContent": "Actions that have not been exported yet can no longer be exported after clearing. Clear the buffer?",
+      "RestartTitle": "Start a new recording",
+      "RestartContent": "Starting a new recording clears the frozen buffer; actions not yet exported will be lost. Continue?"
+    },
+    "Note": {
+      "Title": "Export note (optional)",
+      "Request": "Action request as spoken (e.g. on voice chat)",
+      "Ruling": "GM ruling or note",
+      "Export": "Export",
+      "Cancel": "Cancel"
+    }
+  }
+}

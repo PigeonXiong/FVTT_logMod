@@ -1,0 +1,82 @@
+{
+  "FVTTLOGMOD": {
+    "Title": "行动记录",
+    "Settings": {
+      "enabled": {
+        "Name": "启用行动记录",
+        "Hint": "只对你自己生效。关闭后左侧的记录按钮和聊天右键菜单都会隐藏，你正在进行的记录会中止。"
+      },
+      "contextCount": {
+        "Name": "起点前附带的消息条数（N）",
+        "Hint": "导出时，附上起点消息之前最近的 N 条聊天记录作为上下文。"
+      },
+      "recordDerived": {
+        "Name": "记录派生数值",
+        "Hint": "额外记录各角色的 getRollData() 结果与当前状态（系统在运行时算出的总值，例如 AC、调整值）。会增加内存占用。"
+      },
+      "askNote": {
+        "Name": "导出时填写备注",
+        "Hint": "导出前弹出一个可选的输入框，用于填写口头说出的行动请求原文和 GM 的裁定。"
+      },
+      "compress": {
+        "Name": "压缩下载文件（.json.gz）",
+        "Hint": "用浏览器自带的 gzip 压缩，文件通常只有原来的十分之一左右。"
+      },
+      "memoryWarnMB": {
+        "Name": "内存提醒阈值（MB）",
+        "Hint": "记录缓存超过这个大小时提醒一次。"
+      },
+      "snapshotAllPacks": {
+        "Name": "世界快照包含全部合集包内容",
+        "Hint": "默认只导出世界自带合集包的全部内容，系统和模组合集包只导出索引。开启后全部导出，文件会很大。"
+      }
+    },
+    "Controls": {
+      "Group": "行动记录",
+      "World": "保存世界状态（下载全部世界数据）",
+      "Start": "开启记录（记录当前场景）",
+      "Stop": "中止记录",
+      "Clear": "清空记录缓存"
+    },
+    "Status": {
+      "Idle": "未在记录",
+      "Recording": "记录中：场景「{scene}」，{events} 个事件，{messages} 条消息，约 {mb} MB",
+      "Frozen": "已中止（缓存保留，仍可导出）：场景「{scene}」，{events} 个事件，{messages} 条消息，约 {mb} MB"
+    },
+    "Notify": {
+      "NoScene": "需要先打开一个场景才能开始记录。",
+      "Started": "开始记录场景「{scene}」。在聊天消息上右键即可选择起点和终点。",
+      "Stopped": "已中止记录。缓存已冻结，仍可右键导出；再次开启或刷新页面时清空。",
+      "StoppedScene": "你离开了场景「{scene}」，记录已自动中止。缓存已冻结，仍可右键导出。",
+      "StoppedOther": "记录已中止。缓存已冻结，仍可右键导出。",
+      "Cleared": "已清空记录缓存。",
+      "Memory": "记录缓存已约 {mb} MB。可以考虑中止并重新开启记录。",
+      "StartSet": "已设为起点。请在终点消息上右键，选择“设为终点并导出”。",
+      "Downloaded": "已导出 {file}（{size}）",
+      "Failed": "导出失败：{error}",
+      "WorldWorking": "正在打包世界数据……"
+    },
+    "Chat": {
+      "Started": "你（{user}）开始记录场景「{scene}」的行动数据。此消息只有你能看到。",
+      "Stopped": "你（{user}）已停止记录场景「{scene}」。此消息只有你能看到。"
+    },
+    "Menu": {
+      "SetStart": "行动记录：设为起点",
+      "SetEnd": "行动记录：设为终点并导出",
+      "ClearStart": "行动记录：取消起点"
+    },
+    "Dialog": {
+      "ClearTitle": "清空记录缓存",
+      "ClearContent": "清空后，本次记录中还没导出的行动将无法再导出。确定清空吗？",
+      "RestartTitle": "开启新记录",
+      "RestartContent": "开启新记录会清空当前冻结的缓存，没导出的行动将无法再导出。确定继续吗？"
+    },
+    "Note": {
+      "Title": "导出备注（可选）",
+      "Request": "行动请求原文（例如语音里说的话）",
+      "Ruling": "GM 裁定或备注",
+      "Export": "导出",
+      "Cancel": "取消"
+    }
+  }
+}

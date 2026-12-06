@@ -1,0 +1,44 @@
+/* Recording indicator on the left-side control group */
+#controls .scene-control[data-control="fvtt-logmod"] {
+  position: relative;
+}
+#controls .scene-control.fvtt-logmod-recording::after,
+#controls .scene-control.fvtt-logmod-frozen::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#controls .scene-control.fvtt-logmod-recording::after {
+  background: #e03131;
+  box-shadow: 0 0 4px #e03131;
+  animation: fvtt-logmod-pulse 1.6s ease-in-out infinite;
+}
+#controls .scene-control.fvtt-logmod-frozen::after {
+  background: #4dabf7;
+}
+@keyframes fvtt-logmod-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* The chat message chosen as the start of an action */
+.chat-message.fvtt-logmod-anchor {
+  box-shadow: inset 4px 0 0 #f59f00;
+}
+
+/* Recording notices posted to chat */
+.fvtt-logmod-notice {
+  margin: 0;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.fvtt-logmod-note textarea {
+  width: 100%;
+  resize: vertical;
+}
