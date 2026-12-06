@@ -650,7 +650,11 @@ export class Recorder {
     const origins = new Set();
     const collect = effect => {
       const o = effect?.origin;
-      if ( typeof o === "string" && o && !tracked.some(u => o.startsWith(`${u}.`) || (o === u)) ) origins.add(o);
+      if ( (typeof o !== "string") || !o ) return;
+      // A relative UUID (".Item.abc") can only point inside the same actor, which is already in the snapshot.
+      if ( o.startsWith(".") ) return;
+      if ( tracked.some(u => o.startsWith(`${u}.`) || (o === u)) ) return;
+      origins.add(o);
     };
     for ( const snap of snapshots ) {
       for ( const a of snap.actors ) {

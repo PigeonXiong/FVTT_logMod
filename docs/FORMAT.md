@@ -31,7 +31,7 @@ with gzip.open("logmod_xxx.json.gz", "rt", encoding="utf-8") as f:
 | `state_end` | 终点状态快照 |
 | `timeline` | 两个快照之间的所有事件，按序号排列（见第 4 节） |
 | `unit_versions` | 两个快照之间，每个数据块的每个新版本 `{seq, unit, data}`。`data` 为 null 表示该块被删除或离开场景 |
-| `referenced` | 快照中效果（ActiveEffect）的 `origin` 指向、但不在场景里的文档（例如场外施法者的法术），取导出时的状态 |
+| `referenced` | 快照中效果（ActiveEffect）的 `origin` 指向、但不在场景里的文档（例如场外施法者的法术），取导出时的状态。以 `.` 开头的相对地址（例如 PF1 的 `.Item.abc`）指向同一角色内部的物品，已在快照中，不再列出 |
 | `status_effects` | 系统定义的状态效果列表（`CONFIG.statusEffects`），这些定义在系统代码里，不在世界数据库里 |
 
 ### 状态边界为什么往外多取
@@ -40,6 +40,14 @@ with gzip.open("logmod_xxx.json.gz", "rt", encoding="utf-8") as f:
 - `state_end` 是“终点消息的**后一条**消息发出前”的状态；如果终点之后还没有消息，则是导出时（或中止时）的状态。
 
 原因：玩家在角色卡上点攻击或法术时，系统通常先扣除法术位、弹药等，再发出卡片，所以扣除发生在起点消息之前；GM 往往在伤害消息之后才点“应用伤害”，所以扣血发生在终点消息之后。插件不猜测这些修改属于哪个行动，而是把边界放宽，并在 `timeline` 和 `unit_versions` 中给出中间的每一次变化（含操作者 `user`），由离线清洗决定精确切分。
+
+### 骰子在哪里
+
+核心的掷骰结果在消息的 `rolls` 字段（每项是一个序列化的 Roll，`terms[].results[]` 里是每颗骰的点数，被弃掉的骰带 `discarded` 或 `active: false`）。但有些系统把骰子放在自己的 flags 里，`rolls` 为空，例如：
+
+- PF1：`flags.pf1.metadata.rolls.attacks[].attack`、`.damage[]` 等，同样是序列化的 Roll。
+
+插件照原样保存，解析时请按系统查找。
 
 ## 2. 序号 seq
 
