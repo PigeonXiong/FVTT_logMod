@@ -7,20 +7,32 @@
         "Hint": "Applies to you only. When off, the left-side buttons and chat context menu entries are hidden and your running recording stops."
       },
       "contextCount": {
-        "Name": "Messages before the start (N)",
-        "Hint": "Each export includes the N chat messages before the start message as context."
+        "Name": "Context messages (N)",
+        "Hint": "Each export includes the N chat messages before the recording started as context."
+      },
+      "autoExportOnStop": {
+        "Name": "Export the session automatically when recording stops",
+        "Hint": "When you stop recording or leave the scene, a session record is downloaded so it is not forgotten."
+      },
+      "singleExport": {
+        "Name": "Allow exporting a single action",
+        "Hint": "Adds \"Mark as end and export\" to the chat context menu, which downloads that one action as its own file. Usually not needed: the session record contains every mark."
+      },
+      "askNote": {
+        "Name": "Ask for a note when marking an end",
+        "Hint": "When you mark the end of an action, show an optional form for the spoken action request and the GM's ruling."
       },
       "recordDerived": {
         "Name": "Record derived values",
         "Hint": "Also store each actor's getRollData() result and status ids (totals computed by the system at runtime, such as AC or modifiers). Uses more memory."
       },
-      "askNote": {
-        "Name": "Ask for a note when exporting",
-        "Hint": "Before each export, show an optional form for the spoken action request and the GM's ruling."
-      },
       "compress": {
         "Name": "Compress downloads (.json.gz)",
         "Hint": "Uses the browser's built-in gzip; files are usually about a tenth of the size."
+      },
+      "stripInlineMedia": {
+        "Name": "Remove inline images, audio and video",
+        "Hint": "Base64 media embedded in document text (data: URIs) is replaced by a placeholder that keeps its type and original length."
       },
       "memoryWarnMB": {
         "Name": "Memory warning threshold (MB)",
@@ -31,29 +43,49 @@
         "Hint": "By default only world compendiums are exported in full; system and module compendiums are exported as indexes. Turning this on can make the file very large."
       }
     },
+    "Keys": {
+      "MarkStart": {
+        "Name": "Mark the newest chat message as an action start",
+        "Hint": "Needs a running or frozen recording. Does not work while the chat input has focus."
+      },
+      "MarkEnd": {
+        "Name": "Mark the newest chat message as an action end",
+        "Hint": "Needs an open start mark."
+      }
+    },
     "Controls": {
       "Group": "Action Logger",
       "World": "Save world state (download all world data)",
       "Start": "Start recording (current scene)",
       "Stop": "Stop recording",
+      "ExportSession": "Export session record",
       "Clear": "Clear recording buffer"
     },
     "Status": {
       "Idle": "Not recording",
-      "Recording": "Recording scene \"{scene}\": {events} events, {messages} messages, ~{mb} MB",
-      "Frozen": "Stopped (buffer kept, still exportable): scene \"{scene}\", {events} events, {messages} messages, ~{mb} MB"
+      "Recording": "Recording scene \"{scene}\": {events} events, {messages} messages, {actions} actions marked, ~{mb} MB",
+      "Frozen": "Stopped (buffer kept, still markable and exportable): scene \"{scene}\", {events} events, {messages} messages, {actions} actions marked, ~{mb} MB"
     },
     "Notify": {
       "NoScene": "Open a scene before starting a recording.",
-      "Started": "Recording scene \"{scene}\". Right-click chat messages to choose a start and an end.",
-      "Stopped": "Recording stopped. The buffer is frozen and can still be exported; it is cleared when you start again or reload.",
-      "StoppedScene": "You left scene \"{scene}\", so the recording stopped. The buffer is frozen and can still be exported.",
-      "StoppedOther": "Recording stopped. The buffer is frozen and can still be exported.",
+      "Started": "Recording scene \"{scene}\". Right-click chat messages, or use the shortcuts, to mark where actions start and end.",
+      "Stopped": "Recording stopped. The buffer is frozen and can still be marked and exported; it is deleted only when you start again or clear it.",
+      "StoppedScene": "You left scene \"{scene}\", so the recording stopped. The buffer is frozen and can still be marked and exported.",
+      "StoppedOther": "Recording stopped. The buffer is frozen and can still be marked and exported.",
       "Cleared": "Recording buffer cleared.",
       "Memory": "The recording buffer is about {mb} MB. Consider stopping and starting a new recording.",
-      "StartSet": "Start set. Right-click the end message and choose \"Set as end and export\".",
+      "StartMarked": "Start marked. Mark the end on the message where the action finishes.",
+      "EndMarked": "Action {n} marked.",
+      "MarksRemoved": "Removed the marks of {n} action(s).",
+      "NeedStart": "Mark an action start first.",
+      "NotRecording": "Start a recording first.",
+      "NoMessage": "No chat message to mark since the recording started.",
       "Downloaded": "Exported {file} ({size})",
+      "AutoExported": "Session record exported automatically: {file} ({size})",
       "Failed": "Export failed: {error}",
+      "SaveFailed": "Could not save the recording buffer in this browser: {error}. A reload will lose it, so export soon.",
+      "Restored": "The previous recording was restored (frozen). You can keep marking and then export the session record.",
+      "Discarded": "The saved recording was discarded.",
       "WorldWorking": "Packing world data..."
     },
     "Chat": {
@@ -61,21 +93,32 @@
       "Stopped": "You ({user}) stopped recording scene \"{scene}\". Only you can see this message."
     },
     "Menu": {
-      "SetStart": "Action Logger: set as start",
-      "SetEnd": "Action Logger: set as end and export",
-      "ClearStart": "Action Logger: clear start"
+      "MarkStart": "Action Logger: mark as start",
+      "MarkEnd": "Action Logger: mark as end",
+      "SingleExport": "Action Logger: mark as end and export this action",
+      "ClearStart": "Action Logger: clear the open start",
+      "RemoveMarks": "Action Logger: remove action marks on this message"
     },
     "Dialog": {
       "ClearTitle": "Clear recording buffer",
-      "ClearContent": "Actions that have not been exported yet can no longer be exported after clearing. Clear the buffer?",
+      "ClearContent": "Anything not exported yet can no longer be exported after clearing. Clear the buffer?",
       "RestartTitle": "Start a new recording",
-      "RestartContent": "Starting a new recording clears the frozen buffer; actions not yet exported will be lost. Continue?"
+      "RestartContent": "Starting a new recording clears the frozen buffer; anything not exported will be lost. Continue?",
+      "OverwriteTitle": "Overwrite the saved recording",
+      "OverwriteContent": "This browser still holds a saved recording that was not restored. Starting a new recording overwrites it. Continue?",
+      "RestoreTitle": "Previous recording found",
+      "RestoreContent": "This browser holds a recording of scene \"{scene}\": {events} events, {messages} messages, {actions} actions marked, saved at {saved}. {exported}<br>Once restored it is frozen: you can keep marking and export it, but recording cannot continue.",
+      "RestoreExported": "Its session record has already been exported.",
+      "RestoreNotExported": "Its session record has not been exported yet.",
+      "Restore": "Restore",
+      "Discard": "Discard",
+      "Later": "Later"
     },
     "Note": {
-      "Title": "Export note (optional)",
+      "Title": "Action note (optional)",
       "Request": "Action request as spoken (e.g. on voice chat)",
       "Ruling": "GM ruling or note",
-      "Export": "Export",
+      "Save": "OK",
       "Cancel": "Cancel"
     }
   }

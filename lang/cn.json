@@ -7,20 +7,32 @@
         "Hint": "只对你自己生效。关闭后左侧的记录按钮和聊天右键菜单都会隐藏，你正在进行的记录会中止。"
       },
       "contextCount": {
-        "Name": "起点前附带的消息条数（N）",
-        "Hint": "导出时，附上起点消息之前最近的 N 条聊天记录作为上下文。"
+        "Name": "附带的上文消息条数（N）",
+        "Hint": "导出时，附上开启记录之前最近的 N 条聊天记录作为上下文。"
+      },
+      "autoExportOnStop": {
+        "Name": "中止时自动导出整段记录",
+        "Hint": "点“中止记录”或离开场景时，自动下载一份整段记录，避免忘记导出。"
+      },
+      "singleExport": {
+        "Name": "允许单独导出某个行动",
+        "Hint": "在聊天右键菜单里增加“标记为终点并单独导出”，把这一个行动下载为单独的文件。一般不需要：整段记录里已经包含所有标记。"
+      },
+      "askNote": {
+        "Name": "标记终点时填写备注",
+        "Hint": "标记行动终点时弹出一个可选的输入框，用于填写口头说出的行动请求原文和 GM 的裁定。"
       },
       "recordDerived": {
         "Name": "记录派生数值",
         "Hint": "额外记录各角色的 getRollData() 结果与当前状态（系统在运行时算出的总值，例如 AC、调整值）。会增加内存占用。"
       },
-      "askNote": {
-        "Name": "导出时填写备注",
-        "Hint": "导出前弹出一个可选的输入框，用于填写口头说出的行动请求原文和 GM 的裁定。"
-      },
       "compress": {
         "Name": "压缩下载文件（.json.gz）",
         "Hint": "用浏览器自带的 gzip 压缩，文件通常只有原来的十分之一左右。"
+      },
+      "stripInlineMedia": {
+        "Name": "去掉正文里内嵌的图片和音视频",
+        "Hint": "文档正文里以 base64 内嵌的图片等（data: 开头）替换为占位符，只保留类型和原始长度。"
       },
       "memoryWarnMB": {
         "Name": "内存提醒阈值（MB）",
@@ -31,29 +43,49 @@
         "Hint": "默认只导出世界自带合集包的全部内容，系统和模组合集包只导出索引。开启后全部导出，文件会很大。"
       }
     },
+    "Keys": {
+      "MarkStart": {
+        "Name": "把最新一条消息标记为行动起点",
+        "Hint": "需要先开启记录。焦点在聊天输入框里时快捷键不生效。"
+      },
+      "MarkEnd": {
+        "Name": "把最新一条消息标记为行动终点",
+        "Hint": "需要先标记起点。"
+      }
+    },
     "Controls": {
       "Group": "行动记录",
       "World": "保存世界状态（下载全部世界数据）",
       "Start": "开启记录（记录当前场景）",
       "Stop": "中止记录",
+      "ExportSession": "导出整段记录",
       "Clear": "清空记录缓存"
     },
     "Status": {
       "Idle": "未在记录",
-      "Recording": "记录中：场景「{scene}」，{events} 个事件，{messages} 条消息，约 {mb} MB",
-      "Frozen": "已中止（缓存保留，仍可导出）：场景「{scene}」，{events} 个事件，{messages} 条消息，约 {mb} MB"
+      "Recording": "记录中：场景「{scene}」，{events} 个事件，{messages} 条消息，已标记 {actions} 个行动，约 {mb} MB",
+      "Frozen": "已中止（缓存保留，仍可标记和导出）：场景「{scene}」，{events} 个事件，{messages} 条消息，已标记 {actions} 个行动，约 {mb} MB"
     },
     "Notify": {
       "NoScene": "需要先打开一个场景才能开始记录。",
-      "Started": "开始记录场景「{scene}」。在聊天消息上右键即可选择起点和终点。",
-      "Stopped": "已中止记录。缓存已冻结，仍可右键导出；再次开启或刷新页面时清空。",
-      "StoppedScene": "你离开了场景「{scene}」，记录已自动中止。缓存已冻结，仍可右键导出。",
-      "StoppedOther": "记录已中止。缓存已冻结，仍可右键导出。",
+      "Started": "开始记录场景「{scene}」。在聊天消息上右键，或用快捷键，标记行动的起点和终点。",
+      "Stopped": "已中止记录。缓存已冻结，仍可标记和导出；再次开启或清空时才会删除。",
+      "StoppedScene": "你离开了场景「{scene}」，记录已自动中止。缓存已冻结，仍可标记和导出。",
+      "StoppedOther": "记录已中止。缓存已冻结，仍可标记和导出。",
       "Cleared": "已清空记录缓存。",
       "Memory": "记录缓存已约 {mb} MB。可以考虑中止并重新开启记录。",
-      "StartSet": "已设为起点。请在终点消息上右键，选择“设为终点并导出”。",
+      "StartMarked": "已标记起点。请在行动结束的消息上标记终点。",
+      "EndMarked": "已标记第 {n} 个行动。",
+      "MarksRemoved": "已删除 {n} 个行动的标记。",
+      "NeedStart": "请先标记行动起点。",
+      "NotRecording": "需要先开启记录。",
+      "NoMessage": "记录开始后还没有可以标记的消息。",
       "Downloaded": "已导出 {file}（{size}）",
+      "AutoExported": "已自动导出整段记录 {file}（{size}）",
       "Failed": "导出失败：{error}",
+      "SaveFailed": "无法把记录缓存保存到浏览器本地：{error}。刷新页面会丢失缓存，请及时导出。",
+      "Restored": "已恢复上次的记录（已冻结）。可以继续标记，再用“导出整段记录”导出。",
+      "Discarded": "已丢弃上次保存的记录。",
       "WorldWorking": "正在打包世界数据……"
     },
     "Chat": {
@@ -61,21 +93,32 @@
       "Stopped": "你（{user}）已停止记录场景「{scene}」。此消息只有你能看到。"
     },
     "Menu": {
-      "SetStart": "行动记录：设为起点",
-      "SetEnd": "行动记录：设为终点并导出",
-      "ClearStart": "行动记录：取消起点"
+      "MarkStart": "行动记录：标记为起点",
+      "MarkEnd": "行动记录：标记为终点",
+      "SingleExport": "行动记录：标记为终点并单独导出",
+      "ClearStart": "行动记录：取消未完成的起点",
+      "RemoveMarks": "行动记录：删除这条消息上的行动标记"
     },
     "Dialog": {
       "ClearTitle": "清空记录缓存",
-      "ClearContent": "清空后，本次记录中还没导出的行动将无法再导出。确定清空吗？",
+      "ClearContent": "清空后，本次记录中还没导出的内容将无法再导出。确定清空吗？",
       "RestartTitle": "开启新记录",
-      "RestartContent": "开启新记录会清空当前冻结的缓存，没导出的行动将无法再导出。确定继续吗？"
+      "RestartContent": "开启新记录会清空当前冻结的缓存，没导出的内容将无法再导出。确定继续吗？",
+      "OverwriteTitle": "覆盖上次保存的记录",
+      "OverwriteContent": "这个浏览器里还保存着一份没有恢复的记录。开启新记录会把它覆盖。确定继续吗？",
+      "RestoreTitle": "发现上次的记录",
+      "RestoreContent": "这个浏览器里保存着一份记录：场景「{scene}」，{events} 个事件，{messages} 条消息，已标记 {actions} 个行动，保存于 {saved}。{exported}<br>恢复后它处于冻结状态，可以继续标记和导出，但无法接着记录。",
+      "RestoreExported": "它已经导出过整段记录。",
+      "RestoreNotExported": "它还没有导出过整段记录。",
+      "Restore": "恢复",
+      "Discard": "丢弃",
+      "Later": "稍后再说"
     },
     "Note": {
-      "Title": "导出备注（可选）",
+      "Title": "行动备注（可选）",
       "Request": "行动请求原文（例如语音里说的话）",
       "Ruling": "GM 裁定或备注",
-      "Export": "导出",
+      "Save": "确定",
       "Cancel": "取消"
     }
   }

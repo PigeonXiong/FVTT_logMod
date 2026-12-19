@@ -26,9 +26,21 @@
   50% { opacity: 0.35; }
 }
 
-/* The chat message chosen as the start of an action */
-.chat-message.fvtt-logmod-anchor {
+/* Action marks on chat messages: open start (orange), start and end of a marked action (green) */
+.chat-message.fvtt-logmod-mark-open {
   box-shadow: inset 4px 0 0 #f59f00;
+}
+.chat-message.fvtt-logmod-mark-start {
+  box-shadow: inset 4px 0 0 #2f9e44, inset 0 3px 0 #2f9e44;
+}
+.chat-message.fvtt-logmod-mark-end {
+  box-shadow: inset 4px 0 0 #2f9e44, inset 0 -3px 0 #2f9e44;
+}
+.chat-message.fvtt-logmod-mark-start.fvtt-logmod-mark-end {
+  box-shadow: inset 4px 0 0 #2f9e44, inset 0 3px 0 #2f9e44, inset 0 -3px 0 #2f9e44;
+}
+.chat-message.fvtt-logmod-mark-open.fvtt-logmod-mark-end {
+  box-shadow: inset 4px 0 0 #f59f00, inset 0 -3px 0 #2f9e44;
 }
 
 /* Recording notices posted to chat */

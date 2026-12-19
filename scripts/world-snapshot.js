@@ -1,4 +1,4 @@
-import { FORMAT_WORLD, FORMAT_VERSION, SECRET_SETTING_PATTERN, i18n } from "./constants.js";
+import { FORMAT_WORLD, FORMAT_VERSIONS, SECRET_SETTING_PATTERN, i18n } from "./constants.js";
 import { environmentInfo, exporterInfo, usersInfo, statusEffectsInfo, fileStamp } from "./meta.js";
 import { downloadJSON, formatBytes } from "./download.js";
 import { getSetting } from "./settings.js";
@@ -17,9 +17,9 @@ export async function exportWorldSnapshot() {
   ui.notifications.info(i18n("FVTTLOGMOD.Notify.WorldWorking"));
   try {
     const data = await buildWorldSnapshot();
-    const { filename, bytes } = await downloadJSON(data, `logmod_world_${game.world.id}_${fileStamp()}`, {
-      compress: getSetting("compress")
-    });
+    const opts = { compress: getSetting("compress"), stripMedia: getSetting("stripInlineMedia") };
+    data.export_options = { compressed: opts.compress, strip_inline_media: opts.stripMedia };
+    const { filename, bytes } = await downloadJSON(data, `logmod_world_${game.world.id}_${fileStamp()}`, opts);
     ui.notifications.info(i18n("FVTTLOGMOD.Notify.Downloaded", { file: filename, size: formatBytes(bytes) }));
   } catch(err) {
     console.error(err);
@@ -82,7 +82,7 @@ export async function buildWorldSnapshot() {
 
   return {
     format: FORMAT_WORLD,
-    format_version: FORMAT_VERSION,
+    format_version: FORMAT_VERSIONS.world,
     exported_at: new Date().toISOString(),
     exporter: exporterInfo(),
     environment: environmentInfo(),

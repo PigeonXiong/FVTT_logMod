@@ -1,9 +1,16 @@
-import { MODULE_ID, FORMAT_ACTION, FORMAT_VERSION, SCENE_EMBEDDED, i18n } from "./constants.js";
+import {
+  MODULE_ID, FORMAT_ACTION, FORMAT_SESSION, FORMAT_VERSIONS, SCENE_EMBEDDED, STORAGE_SCHEMA, i18n
+} from "./constants.js";
 import {
   actorRoot, tokenSource, sceneRoot, actorDerived, owningActor, combatSceneId, toPlain
 } from "./serialize.js";
 import { environmentInfo, exporterInfo, usersInfo, statusEffectsInfo } from "./meta.js";
 import { getSetting } from "./settings.js";
+import { storageDelete, storagePut } from "./storage.js";
+
+/** Save the buffer this long after the last change, but at least this often while changes keep coming. */
+const SAVE_DEBOUNCE_MS = 3000;
+const SAVE_MAX_WAIT_MS = 15000;
 
 const IDLE = "idle";
 const RECORDING = "recording";
@@ -24,16 +31,30 @@ const escapeHTML = s => String(s ?? "").replace(/[&<>"']/g, c => ({
  *   The state at any seq is "the latest version of every unit at or before that seq" (exact copies, no diffing).
  * - Chat messages are not copied into units: every message created, edited or deleted while recording keeps its own
  *   version list, and the creation order is kept in messageOrder.
+ * - Actions are marked on chat messages (a start and an end); marks are only stored, the cut is decided offline.
+ * - The whole buffer is saved to IndexedDB (debounced) so it survives a page reload.
  */
 export class Recorder {
   constructor() {
     this._hooksRegistered = false;
+    this._saveTimer = null;
     /** Called after any state change so the UI can refresh. */
     this.onStateChange = () => {};
+    /** Called once a recording has stopped (reason). */
+    this.onStopped = () => {};
     this._clear();
   }
 
   _clear() {
+    if ( this._saveTimer ) clearTimeout(this._saveTimer);
+    this._saveTimer = null;
+    this._firstDirtyAt = null;
+    this._dirty = false;
+    this._saveWarned = false;
+    this.actions = [];
+    this.openStart = null;
+    this.sessionExportedAt = null;
+    this.restored = null;
     this.status = IDLE;
     this.sessionId = null;
     this.sceneId = null;
@@ -52,7 +73,6 @@ export class Recorder {
     this.gaps = [];
     this.chars = 0;
     this.exportCount = 0;
-    this.startAnchor = null;
     this._pending = new Map();
     this._flushQueued = false;
     this._memoryWarned = false;
@@ -84,6 +104,7 @@ export class Recorder {
       scene: this.sceneName,
       events: this.events.length,
       messages: this.messageOrder.length,
+      actions: this.actions.length,
       mb: this.approxMB.toFixed(1)
     };
     if ( this.status === RECORDING ) return i18n("FVTTLOGMOD.Status.Recording", data);
@@ -101,8 +122,8 @@ export class Recorder {
       ui.notifications.warn(i18n("FVTTLOGMOD.Notify.NoScene"));
       return false;
     }
-    this._clearAnchorMarks();
     this._clear();
+    this.refreshMarks();
     this.status = RECORDING;
     this.sessionId = foundry.utils.randomID(8);
     this.sceneId = scene.id;
@@ -111,6 +132,7 @@ export class Recorder {
     this._captureBaseline(scene);
     ui.notifications.info(i18n("FVTTLOGMOD.Notify.Started", { scene: scene.name }));
     this._announce("FVTTLOGMOD.Chat.Started");
+    this._touch();
     this.onStateChange();
     return true;
   }
@@ -125,15 +147,121 @@ export class Recorder {
       : (reason.startsWith("scene") ? "FVTTLOGMOD.Notify.StoppedScene" : "FVTTLOGMOD.Notify.StoppedOther");
     ui.notifications.info(i18n(key, { scene: this.sceneName }));
     this._announce("FVTTLOGMOD.Chat.Stopped");
+    this._dirty = true;
+    this.saveNow();
     this.onStateChange();
+    this.onStopped(reason);
     return true;
   }
 
   clear() {
     if ( this.status === RECORDING ) return false;
-    this._clearAnchorMarks();
     this._clear();
+    this.refreshMarks();
+    storageDelete(this.storageKey()).catch(err => console.warn(`${MODULE_ID} | could not delete the saved buffer`, err));
     ui.notifications.info(i18n("FVTTLOGMOD.Notify.Cleared"));
+    this.onStateChange();
+    return true;
+  }
+
+  /* -------------------------------------------- */
+  /*  Persistence (IndexedDB in this browser)     */
+  /* -------------------------------------------- */
+
+  storageKey() {
+    return `${game.world.id}|${game.user.id}`;
+  }
+
+  _touch() {
+    if ( this.status === IDLE ) return;
+    this._dirty = true;
+    const now = Date.now();
+    this._firstDirtyAt ??= now;
+    if ( this._saveTimer ) clearTimeout(this._saveTimer);
+    const wait = Math.max(0, Math.min(SAVE_DEBOUNCE_MS, this._firstDirtyAt + SAVE_MAX_WAIT_MS - now));
+    this._saveTimer = setTimeout(() => this.saveNow(), wait);
+  }
+
+  async saveNow() {
+    if ( this._saveTimer ) clearTimeout(this._saveTimer);
+    this._saveTimer = null;
+    this._firstDirtyAt = null;
+    if ( (this.status === IDLE) || !this._dirty ) return;
+    this._dirty = false;
+    try {
+      // IndexedDB copies the value synchronously when put() is called, so later changes do not leak in.
+      await storagePut(this.storageKey(), this._dump());
+    } catch(err) {
+      console.warn(`${MODULE_ID} | could not save the recording buffer`, err);
+      if ( !this._saveWarned ) {
+        this._saveWarned = true;
+        ui.notifications.warn(i18n("FVTTLOGMOD.Notify.SaveFailed", { error: err?.message ?? err }));
+      }
+    }
+  }
+
+  _dump() {
+    return {
+      schema: STORAGE_SCHEMA,
+      saved_at: Date.now(),
+      world: game.world.id,
+      user: game.user.id,
+      status: this.status,
+      sessionId: this.sessionId,
+      sceneId: this.sceneId,
+      sceneName: this.sceneName,
+      startedAt: this.startedAt,
+      stoppedAt: this.stoppedAt,
+      stopReason: this.stopReason,
+      seq: this.seq,
+      units: this.units,
+      actorKeys: this.actorKeys,
+      actors: this.actors,
+      tokenActor: this.tokenActor,
+      events: this.events,
+      messages: this.messages,
+      messageOrder: this.messageOrder,
+      gaps: this.gaps,
+      chars: this.chars,
+      exportCount: this.exportCount,
+      actions: this.actions,
+      openStart: this.openStart,
+      sessionExportedAt: this.sessionExportedAt,
+      restored: this.restored
+    };
+  }
+
+  /** Short description of a saved buffer, for the restore prompt. */
+  static describeSaved(saved) {
+    return {
+      scene: saved.sceneName,
+      events: saved.events?.length ?? 0,
+      messages: saved.messageOrder?.length ?? 0,
+      actions: saved.actions?.length ?? 0,
+      saved: new Date(saved.saved_at).toLocaleString(),
+      exported: !!saved.sessionExportedAt
+    };
+  }
+
+  /** Load a saved buffer. It comes back frozen: marks can still be added and it can be exported. */
+  restoreFrom(saved) {
+    if ( this.status === RECORDING ) return false;
+    this._clear();
+    for ( const key of ["sessionId", "sceneId", "sceneName", "startedAt", "stoppedAt", "stopReason", "seq", "units",
+      "actorKeys", "actors", "tokenActor", "events", "messages", "messageOrder", "gaps", "chars", "exportCount",
+      "actions", "openStart", "sessionExportedAt"] ) {
+      if ( saved[key] !== undefined ) this[key] = saved[key];
+    }
+    const wasRecording = saved.status === RECORDING;
+    this.status = FROZEN;
+    if ( wasRecording ) {
+      this.stopReason = "reload";
+      this.stoppedAt = new Date(saved.saved_at).toISOString();
+    }
+    this.restored = saved.restored ?? { saved_at: new Date(saved.saved_at).toISOString(), was_recording: wasRecording };
+    this._dirty = true;
+    this.saveNow();
+    this.refreshMarks();
     this.onStateChange();
     return true;
   }
@@ -162,6 +290,7 @@ export class Recorder {
     if ( e.changes === undefined ) delete e.changes;
     this.events.push(e);
     this.chars += 120 + (e.changes ? JSON.stringify(e.changes).length : 0);
+    this._touch();
     return seq;
   }
 
@@ -535,7 +664,7 @@ export class Recorder {
   }
 
   /* -------------------------------------------- */
-  /*  Anchors                                     */
+  /*  Action marks                                */
   /* -------------------------------------------- */
 
   /** Creation seq of a message recorded by this buffer, or null if it was created before recording started. */
@@ -543,39 +672,95 @@ export class Recorder {
     return this.messages.get(messageId)?.seq ?? null;
   }
 
-  canStartAt(messageId) {
+  /** A message can be marked if this buffer saw it being created (so the state before it is known). */
+  canMark(messageId) {
     return this.hasBuffer && (this.creationSeq(messageId) !== null);
   }
 
   canEndAt(messageId) {
-    if ( !this.hasBuffer || !this.startAnchor ) return false;
-    const s = this.creationSeq(this.startAnchor);
+    if ( !this.hasBuffer || !this.openStart ) return false;
+    const s = this.creationSeq(this.openStart);
     const e = this.creationSeq(messageId);
     return (s !== null) && (e !== null) && (e >= s);
   }
 
-  setStart(messageId) {
-    if ( !this.canStartAt(messageId) ) return false;
-    this._clearAnchorMarks();
-    this.startAnchor = messageId;
-    this._markAnchor(messageId);
+  /** The newest message seen by this buffer, ignoring deleted messages and the logger's own notices. */
+  latestMessageId() {
+    for ( let i = this.messageOrder.length - 1; i >= 0; i-- ) {
+      const { id } = this.messageOrder[i];
+      if ( this.messages.get(id)?.deleted_seq ) continue;
+      if ( game.messages.get(id)?.flags?.[MODULE_ID]?.notice ) continue;
+      return id;
+    }
+    return null;
+  }
+
+  /** Open an action at this message (replaces an open start that was never closed). */
+  markStart(messageId) {
+    if ( !this.canMark(messageId) ) return false;
+    this.openStart = messageId;
+    this._marksChanged();
     return true;
   }
 
-  clearStart() {
-    this._clearAnchorMarks();
-    this.startAnchor = null;
+  /** Close the open action at this message. Returns the new action, or null. */
+  markEnd(messageId, note = null) {
+    if ( !this.canEndAt(messageId) ) return null;
+    const action = {
+      index: this.actions.length + 1,
+      start_message_id: this.openStart,
+      end_message_id: messageId,
+      marked_at: new Date().toISOString(),
+      note
+    };
+    this.actions.push(action);
+    this.openStart = null;
+    this._marksChanged();
+    return action;
   }
 
-  _markAnchor(messageId) {
-    for ( const el of document.querySelectorAll(`.chat-message[data-message-id="${messageId}"]`) ) {
-      el.classList.add("fvtt-logmod-anchor");
-    }
+  clearOpenStart() {
+    this.openStart = null;
+    this._marksChanged();
   }
 
-  _clearAnchorMarks() {
-    for ( const el of document.querySelectorAll(".chat-message.fvtt-logmod-anchor") ) {
-      el.classList.remove("fvtt-logmod-anchor");
+  /** Message ids that are the start or end of a closed action. */
+  hasMarks(messageId) {
+    return this.actions.some(a => (a.start_message_id === messageId) || (a.end_message_id === messageId));
+  }
+
+  /** Remove every closed action that starts or ends at this message. */
+  removeMarksAt(messageId) {
+    const before = this.actions.length;
+    this.actions = this.actions.filter(a => (a.start_message_id !== messageId) && (a.end_message_id !== messageId));
+    this.actions.forEach((a, i) => a.index = i + 1);
+    this._marksChanged();
+    return before - this.actions.length;
+  }
+
+  _marksChanged() {
+    this._dirty = true;
+    this._touch();
+    this.refreshMarks();
+    this.onStateChange();
+  }
+
+  /** CSS classes for a chat message element, from the marks. */
+  markClasses(messageId) {
+    const out = [];
+    if ( messageId === this.openStart ) out.push("fvtt-logmod-mark-open");
+    if ( this.actions.some(a => a.start_message_id === messageId) ) out.push("fvtt-logmod-mark-start");
+    if ( this.actions.some(a => a.end_message_id === messageId) ) out.push("fvtt-logmod-mark-end");
+    return out;
+  }
+
+  /** Re-apply mark classes to every rendered chat message (chat log and popouts). */
+  refreshMarks() {
+    const all = ["fvtt-logmod-mark-open", "fvtt-logmod-mark-start", "fvtt-logmod-mark-end"];
+    for ( const el of document.querySelectorAll(".chat-message[data-message-id]") ) {
+      el.classList.remove(...all);
+      const cls = this.markClasses(el.dataset.messageId);
+      if ( cls.length ) el.classList.add(...cls);
     }
   }
 
@@ -622,20 +807,34 @@ export class Recorder {
       }
     }
     out.actors = Array.from(actors.values()).filter(x => x.root);
-    // Which token shows which actor (needed to join tokens and actors offline)
     out.token_actor = {};
-    for ( const t of out.tokens ) {
-      const uuid = t.actorLink ? `Actor.${t.actorId}` : `${this._scene()?.uuid ?? `Scene.${this.sceneId}`}.Token.${t._id}.Actor.${t.actorId}`;
-      out.token_actor[t._id] = uuid;
-    }
+    for ( const t of out.tokens ) out.token_actor[t._id] = this._tokenActorUuid(t);
     return out;
   }
 
+  /** Which actor a token shows (needed to join tokens and actors offline). */
+  _tokenActorUuid(t) {
+    if ( t.actorLink ) return `Actor.${t.actorId}`;
+    return `Scene.${this.sceneId}.Token.${t._id}.Actor.${t.actorId}`;
+  }
+
+  /** All versions of one chat message seen while recording. */
+  _messageRecord(id) {
+    const rec = this.messages.get(id);
+    return {
+      id,
+      seq: rec?.seq ?? null,
+      deleted_seq: rec?.deleted_seq ?? null,
+      versions: (rec?.versions ?? []).map(v => ({ seq: v.seq, data: JSON.parse(v.json) }))
+    };
+  }
+
+  /** One message as it was at `seq` (the form used by single action records). */
   _messageAt(id, seq) {
     const rec = this.messages.get(id);
     const versions = (rec?.versions ?? []).filter(v => v.seq <= seq);
     const last = versions[versions.length - 1];
-    let data = last ? JSON.parse(last.json) : (game.messages.get(id)?.toObject() ?? null);
+    const data = last ? JSON.parse(last.json) : (game.messages.get(id)?.toObject() ?? null);
     return {
       id,
       seq: rec?.seq ?? null,
@@ -643,6 +842,44 @@ export class Recorder {
       data,
       history: versions.length > 1 ? versions.map(v => ({ seq: v.seq, data: JSON.parse(v.json) })) : undefined
     };
+  }
+
+  /**
+   * Where an action sits in the buffer. State boundaries are widened on purpose: the start state is the state right
+   * after the message before the start message, the end state is the state right before the message after the end
+   * message (or the last seq). Everything in between is kept, so the exact cut is decided offline.
+   */
+  _actionWindow(startId, endId) {
+    const order = this.messageOrder;
+    const iStart = order.findIndex(m => m.id === startId);
+    const iEnd = order.findIndex(m => m.id === endId);
+    const prev = iStart > 0 ? order[iStart - 1] : null;
+    const next = (iEnd >= 0) && (iEnd < order.length - 1) ? order[iEnd + 1] : null;
+    return {
+      iStart,
+      iEnd,
+      start_message_id: startId,
+      end_message_id: endId,
+      start_message_seq: this.creationSeq(startId),
+      end_message_seq: this.creationSeq(endId),
+      prev_message_id: prev?.id ?? null,
+      next_message_id: next?.id ?? null,
+      state_start_seq: prev ? prev.seq : 0,
+      state_end_seq: next ? next.seq - 1 : this.seq
+    };
+  }
+
+  /** Messages created before recording started (by timestamp), newest last. */
+  _contextBefore(limitSeq) {
+    const n = getSetting("contextCount");
+    if ( !(n > 0) ) return [];
+    const started = Date.parse(this.startedAt ?? "") || Infinity;
+    const before = game.messages.contents.filter(m => {
+      const s = this.creationSeq(m.id);
+      if ( s !== null ) return (limitSeq !== undefined) && (s < limitSeq);
+      return (m.timestamp ?? 0) <= started;
+    });
+    return before.slice(-n).map(m => ({ id: m.id, seq: this.creationSeq(m.id), data: m.toObject() }));
   }
 
   _referencedDocs(snapshots) {
@@ -674,93 +911,109 @@ export class Recorder {
     return out;
   }
 
+  _recordingInfo() {
+    return {
+      session_id: this.sessionId,
+      scene: { id: this.sceneId, name: this.sceneName },
+      status: this.status,
+      started_at: this.startedAt,
+      stopped_at: this.stoppedAt,
+      stop_reason: this.stopReason,
+      last_seq: this.seq,
+      restored_after_reload: this.restored
+    };
+  }
+
   /**
-   * Build the action record between two chat messages.
-   * State boundaries are widened on purpose: state_start is the state right after the message before the start
-   * message, state_end is the state right before the message after the end message (or now). Every change in
-   * between is included, so the exact cut can be decided offline.
+   * The whole buffer in one record: every unit version (the seq-0 versions are the state when recording started),
+   * every event, every message version, and the marked actions. Any state in between can be rebuilt offline.
    */
-  buildActionRecord(endMessageId, note = null) {
+  buildSessionRecord() {
     if ( this.status === RECORDING ) this._flush();
-    const startId = this.startAnchor;
-    if ( !this.canEndAt(endMessageId) ) throw new Error("Invalid start/end messages");
-    const order = this.messageOrder;
-    const iStart = order.findIndex(m => m.id === startId);
-    const iEnd = order.findIndex(m => m.id === endMessageId);
-    const prev = iStart > 0 ? order[iStart - 1] : null;
-    const next = (iEnd >= 0) && (iEnd < order.length - 1) ? order[iEnd + 1] : null;
-    const stateStartSeq = prev ? prev.seq : 0;
-    const stateEndSeq = next ? next.seq - 1 : this.seq;
-
-    const stateStart = this.snapshotAt(stateStartSeq);
-    const stateEnd = this.snapshotAt(stateEndSeq);
-
-    const messages = order.slice(iStart, iEnd + 1).map(m => this._messageAt(m.id, stateEndSeq));
-
-    const startSeq = this.creationSeq(startId);
-    const n = getSetting("contextCount");
-    const before = game.messages.contents.filter(m => {
-      const s = this.creationSeq(m.id);
-      return (s === null) || (s < startSeq);
+    const units = {};
+    for ( const [key, versions] of this.units ) {
+      units[key] = versions.map(v => ({ seq: v.seq, data: v.json === null ? null : JSON.parse(v.json) }));
+    }
+    const created = this.messageOrder.map(m => this._messageRecord(m.id));
+    const preexisting = Array.from(this.messages.entries())
+      .filter(([, rec]) => rec.seq === null)
+      .map(([id]) => this._messageRecord(id));
+    const actions = this.actions.map(a => {
+      const w = this._actionWindow(a.start_message_id, a.end_message_id);
+      delete w.iStart;
+      delete w.iEnd;
+      return { index: a.index, marked_at: a.marked_at, note: a.note ?? null, ...w };
     });
-    const context = n > 0 ? before.slice(-n).map(m => ({
-      id: m.id, seq: this.creationSeq(m.id), data: m.toObject()
-    })) : [];
+    const openStart = this.openStart
+      ? { message_id: this.openStart, message_seq: this.creationSeq(this.openStart) } : null;
+    return {
+      format: FORMAT_SESSION,
+      format_version: FORMAT_VERSIONS.session,
+      exported_at: new Date().toISOString(),
+      exporter: exporterInfo(),
+      environment: environmentInfo(),
+      recording: this._recordingInfo(),
+      integrity: {
+        connection_gaps: this.gaps,
+        complete: (this.gaps.length === 0) && !this.restored?.was_recording
+      },
+      users: usersInfo(),
+      actions,
+      open_start: openStart,
+      context_messages: this._contextBefore(),
+      messages: created,
+      preexisting_messages_changed: preexisting,
+      units,
+      timeline: this.events,
+      referenced: this._referencedDocs([this.snapshotAt(0), this.snapshotAt(this.seq)]),
+      status_effects: statusEffectsInfo()
+    };
+  }
 
-    const timeline = this.events.filter(e => (e.seq > stateStartSeq) && (e.seq <= stateEndSeq));
+  /** A self-contained record of one action (optional; the session record is the main export). */
+  buildActionRecord(startId, endId, note = null) {
+    if ( this.status === RECORDING ) this._flush();
+    const w = this._actionWindow(startId, endId);
+    if ( (w.iStart < 0) || (w.iEnd < 0) || (w.iEnd < w.iStart) ) throw new Error("Invalid start/end messages");
+    const stateStart = this.snapshotAt(w.state_start_seq);
+    const messages = this.messageOrder.slice(w.iStart, w.iEnd + 1).map(m => this._messageAt(m.id, w.state_end_seq));
+    const timeline = this.events.filter(e => (e.seq > w.state_start_seq) && (e.seq <= w.state_end_seq));
     const unitVersions = [];
     for ( const [key, versions] of this.units ) {
       for ( const v of versions ) {
-        if ( (v.seq > stateStartSeq) && (v.seq <= stateEndSeq) ) {
+        if ( (v.seq > w.state_start_seq) && (v.seq <= w.state_end_seq) ) {
           unitVersions.push({ seq: v.seq, unit: key, data: v.json === null ? null : JSON.parse(v.json) });
         }
       }
     }
     unitVersions.sort((a, b) => a.seq - b.seq);
-
-    const gaps = this.gaps.filter(g => (g.from_seq <= stateEndSeq) && ((g.to_seq ?? Infinity) > stateStartSeq));
-
+    const gaps = this.gaps.filter(g => (g.from_seq <= w.state_end_seq) && ((g.to_seq ?? Infinity) > w.state_start_seq));
+    delete w.iStart;
+    delete w.iEnd;
     this.exportCount += 1;
+    this._touch();
     return {
       format: FORMAT_ACTION,
-      format_version: FORMAT_VERSION,
+      format_version: FORMAT_VERSIONS.action,
       record_id: `${this.sessionId}-${String(this.exportCount).padStart(3, "0")}`,
       exported_at: new Date().toISOString(),
       exporter: exporterInfo(),
       environment: environmentInfo(),
-      recording: {
-        session_id: this.sessionId,
-        scene: { id: this.sceneId, name: this.sceneName },
-        status: this.status,
-        started_at: this.startedAt,
-        stopped_at: this.stoppedAt,
-        stop_reason: this.stopReason,
-        last_seq: this.seq
-      },
-      anchors: {
-        start_message_id: startId,
-        end_message_id: endMessageId,
-        start_message_seq: startSeq,
-        end_message_seq: this.creationSeq(endMessageId),
-        prev_message_id: prev?.id ?? null,
-        next_message_id: next?.id ?? null,
-        state_start_seq: stateStartSeq,
-        state_end_seq: stateEndSeq
-      },
+      recording: this._recordingInfo(),
+      anchors: w,
       integrity: {
         connection_gaps: gaps,
         complete: gaps.length === 0
       },
       note,
       users: usersInfo(),
-      context_messages: context,
+      context_messages: this._contextBefore(w.start_message_seq),
       messages,
-      next_message: next ? this._messageAt(next.id, this.seq) : null,
+      next_message: w.next_message_id ? this._messageAt(w.next_message_id, this.seq) : null,
       state_start: stateStart,
-      state_end: stateEnd,
       timeline,
       unit_versions: unitVersions,
-      referenced: this._referencedDocs([stateStart, stateEnd]),
+      referenced: this._referencedDocs([stateStart]),
       status_effects: statusEffectsInfo()
     };
   }
